@@ -1,13 +1,18 @@
-.PHONY : all clean fclean re debug debug-print ObjectStorage env
+.PHONY : all clean fclean re debug debug-print ObjectStorage env env-force network up down down-v
 NO_DIR = --no-print-directory
 MAKE := $(MAKE) $(NO_DIR)
 # MAKE := $(MAKE) -j $(NO_DIR)
 NAME = ObjectStorage
 
 COMPOSE_FILE = ./compose.yml
+ENV_FILE_SCRIPT = ./setup_env.sh
 PROJECT := objectstorage
 COMPOSE := docker compose -f $(COMPOSE_FILE) -p $(PROJECT)
 BUILT_IMAGES := object-api:local
+
+# Colors for status lines (bold cyan / reset)
+INFO  = \033[1;36m
+RESET = \033[0m
 
 all:
 	@$(MAKE) $(NAME)
@@ -20,50 +25,51 @@ build: env
 	@$(COMPOSE) build
 
 network:
-	@printf '$(INFO)==> Ensuring network $(NETWORK)$(RESET)\n'
-	@docker network create --internal api-network || true
-	@docker network create --internal monitoring-network || true
+	@printf '$(INFO)==> Generating networks $(RESET)\n'
+	@docker network inspect api-network >/dev/null 2>&1 || docker network create --internal api-network
+	@docker network inspect monitoring-network >/dev/null 2>&1 || docker network create --internal monitoring-network
 
 env:
-	@printf '$(INFO)==> Generating .env and starting stack (start.sh)$(RESET)\n'
-	@chmod +x ./setup_env.sh
-	@./setup_env.sh --non-interactive
+	@printf '$(INFO)==> Generating .env with $(ENV_FILE_SCRIPT)$(RESET)\n'
+	@chmod +x $(ENV_FILE_SCRIPT)
+	@$(ENV_FILE_SCRIPT) --non-interactive
 
 env-force:
-	@chmod +x ./setup_env.sh
-	@./setup_env.sh --non-interactive --force
+	@printf '$(INFO)==> Generating .env with $(ENV_FILE_SCRIPT) --force$(RESET)\n'
+	@chmod +x $(ENV_FILE_SCRIPT)
+	@$(ENV_FILE_SCRIPT) --non-interactive --force
 
-up:
+up: network env
 	@printf '$(INFO)==> Starting services$(RESET)\n'
 	@$(COMPOSE) up -d
 
 down:
-	@printf '$(INFO)==> Stopping containers and removing network$(RESET)\n'
+	@printf '$(INFO)==> Stopping containers$(RESET)\n'
 	@$(COMPOSE) down --remove-orphans
-	@docker network rm $(NETWORK) 2>/dev/null || true
 
 down-v:
-	@printf '$(INFO)==> Stopping containers, removing volumes and network$(RESET)\n'
+	@printf '$(INFO)==> Stopping containers and removing volumes$(RESET)\n'
 	@$(COMPOSE) down -v --remove-orphans
-	@docker network rm $(NETWORK) 2>/dev/null || true
 
 list:
 	@docker ps --filter label=com.docker.compose.project=$(PROJECT)
 
+VOLUMES_SCRIPT := ./volumes.sh
+
 save:
-	docker run --rm -v objectstorage_object-storage-data:/volume_storage-data -v $(shell pwd):/backup ubuntu tar cvf /backup/backup_storage-data.tar /volume_storage-data
-	docker run --rm -v objectstorage_object-storage-meta:/volume_storage-meta -v $(shell pwd):/backup ubuntu tar cvf /backup/backup_storage-meta.tar /volume_storage-meta
-	docker run --rm -v objectstorage_object-db-data:/volume_db-data -v $(shell pwd):/backup ubuntu tar cvf /backup/backup_db-data.tar /volume_db-data
+	@bash $(VOLUMES_SCRIPT) save
 
 backup:
-	docker run --rm -v objectstorage_object-storage-data:/volume_storage-data -v $(shell pwd):/backup ubuntu tar xvf /backup/backup_storage-data.tar -C .
-	docker run --rm -v objectstorage_object-storage-meta:/volume_storage-meta -v $(shell pwd):/backup ubuntu tar xvf /backup/backup_storage-meta.tar -C .
-	docker run --rm -v objectstorage_object-db-data:/volume_db-data -v $(shell pwd):/backup ubuntu tar xvf /backup/backup_db-data.tar -C .
+	@bash $(VOLUMES_SCRIPT) restore
 
 open:
-	mkdir -p backup_storage-data && tar -xf backup_storage-data.tar -C backup_storage-data
-	mkdir -p backup_storage-meta && tar -xf backup_storage-meta.tar -C backup_storage-meta
-	mkdir -p backup_db-data && tar -xf backup_db-data.tar -C backup_db-data
+	@bash $(VOLUMES_SCRIPT) open
+
+volumes-list:
+	@bash $(VOLUMES_SCRIPT) list
+
+volumes-help:
+	bash $(VOLUMES_SCRIPT) --help
 
 status:
 	docker ps
