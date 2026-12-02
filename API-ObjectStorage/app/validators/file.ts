@@ -5,7 +5,7 @@ import vine from '@vinejs/vine'
  */
 export const fileSchema = vine.file({
   size: '5mb',
-  extnames: ['txt', 'pdf', 'md', 'tex'],
+  extnames: ['txt', 'pdf', 'md', 'tex', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'svg', 'webp'],
 })
 
 /**
