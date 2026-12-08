@@ -1,0 +1,32 @@
+meta {
+  name: renameObject
+  type: http
+  seq: 10
+}
+
+patch {
+  url: {{PROTOCOL}}://{{HOST}}:{{PORT}}/api/v1/storage/objects/:id
+  body: json
+  auth: inherit
+}
+
+params:path {
+  id: README.md
+}
+
+body:json {
+  {
+    "name": "README-renamed.md"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.key: eq README-renamed.md
+  res.body.message: eq File renamed successfully
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+}

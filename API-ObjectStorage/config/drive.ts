@@ -20,6 +20,7 @@ const driveConfig = defineConfig({
       visibility: 'public',
       endpoint: env.get('S3_ENDPOINT'), // http://localhost:3900
       forcePathStyle: true, // obligatoire avec Garage
+      supportsACL: false, // Garage n'implémente pas les APIs ACL (GetObjectAcl...), requises par copy/move de flydrive
     }),
 
     fs: services.fs({

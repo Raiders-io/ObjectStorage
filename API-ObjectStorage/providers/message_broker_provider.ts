@@ -24,7 +24,7 @@ export default class MessageBrokerProvider {
       redisUrl: process.env.REDIS_URL,
       group: 'object-service',
       consumer: `object-service-${process.env.CONSUMER_ID}`,
-      logLevel: LOGLEVEL.INFO,
+      logLevel: LOGLEVEL.ERROR,
     })
 
     const event: ObjectStartedEvent = {
