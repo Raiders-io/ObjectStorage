@@ -27,7 +27,12 @@ import { getDisk, diskName, calculatePrefix } from '#services/disk'
 import { QuotaError } from '#class/quota'
 import { sanitizeFilename, sanitizeUserId, searchToIlikePattern } from '#services/sanitize_utils'
 import { mime } from '@adonisjs/core/http/helpers'
-import { downloadLogic, searchLogic, changeVisibility } from '#services/access_object_service'
+import {
+  downloadLogic,
+  searchLogic,
+  changeVisibility,
+  renameObject,
+} from '#services/access_object_service'
 import { publish } from '@yosone/broker'
 import type {
   ObjectFileCreatedEvent,
@@ -169,7 +174,7 @@ export default class AccessObjectsController {
   async show({ params, request, response }: HttpContext) {
     const userId = request.ctx?.userId || ''
     try {
-      return await downloadLogic(userId, userId, params.id, false, response)
+      return await downloadLogic(userId, userId, params.id, false, request, response)
     } catch (error) {
       return response.badRequest(error)
     }
@@ -178,7 +183,7 @@ export default class AccessObjectsController {
   async preview({ params, request, response }: HttpContext) {
     const userId = request.ctx?.userId || ''
     try {
-      return await downloadLogic(userId, userId, params.id, true, response)
+      return await downloadLogic(userId, userId, params.id, true, request, response)
     } catch (error) {
       return response.badRequest(error)
     }
@@ -415,9 +420,23 @@ export default class AccessObjectsController {
       return response.badRequest({ key: 'file?', error: ObjectResponseTypeError.NoFileID })
     }
     const payload = await request.validateUsing(updateInfoValidator)
-    const visibilityState = (payload.visibility ??
-      StorageObjectVisibility.private) as StorageObjectVisibility
+    const hasName = typeof payload.name === 'string' && payload.name.length > 0
+    const hasVisibility = payload.visibility !== undefined
+    if (!hasName && !hasVisibility) {
+      return response.badRequest({
+        key: params.id,
+        error: ObjectResponseTypeError.NoUpdateFieldProvided,
+      })
+    }
     try {
+      if (hasName) {
+        const visibilityState = hasVisibility
+          ? (payload.visibility as StorageObjectVisibility)
+          : undefined
+        return await renameObject(userId, params.id, payload.name!, visibilityState)
+      }
+      const visibilityState = (payload.visibility ??
+        StorageObjectVisibility.private) as StorageObjectVisibility
       return await changeVisibility(userId, params.id, visibilityState)
     } catch (e) {
       if (e instanceof Error && e.message in ObjectResponseTypeError) {
@@ -483,7 +502,14 @@ export default class AccessObjectsController {
       })
     }
     try {
-      return await downloadLogic(request.ctx?.userId || '', targetUser, params.id, false, response)
+      return await downloadLogic(
+        request.ctx?.userId || '',
+        targetUser,
+        params.id,
+        false,
+        request,
+        response
+      )
     } catch (error) {
       return response.badRequest(error)
     }
@@ -501,7 +527,14 @@ export default class AccessObjectsController {
       })
     }
     try {
-      return await downloadLogic(request.ctx?.userId || '', targetUser, params.id, true, response)
+      return await downloadLogic(
+        request.ctx?.userId || '',
+        targetUser,
+        params.id,
+        true,
+        request,
+        response
+      )
     } catch (error) {
       return response.badRequest(error)
     }

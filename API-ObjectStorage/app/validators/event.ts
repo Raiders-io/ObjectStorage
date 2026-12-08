@@ -46,6 +46,16 @@ export const ObjectFileVisibilityUpdatedEvent = vine.create({
 })
 export type ObjectFileVisibilityUpdatedEvent = InferInput<typeof ObjectFileVisibilityUpdatedEvent>
 
+export const ObjectFileRenamedEvent = vine.create({
+  type: vine.literal('object.file.renamed'),
+  payload: vine.object({
+    userId: vine.string().uuid({ version: [4] }),
+    oldFilename: vine.string().minLength(1),
+    newFilename: vine.string().minLength(1),
+  }),
+})
+export type ObjectFileRenamedEvent = InferInput<typeof ObjectFileRenamedEvent>
+
 export const ObjectUserDataEvent = vine.create({
   type: vine.literal('object.user.data'),
   payload: vine.object({

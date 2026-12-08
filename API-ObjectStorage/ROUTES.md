@@ -24,7 +24,11 @@ Rules :
 - Update: `PUT /` (bulk update)
 - Delete: `DELETE /:id`
 - Delete: `DELETE /` (bulk delete)
-- Patch: `PATCH /:id` (update partially)
+- Patch: `PATCH /:id` (update partially: `name` and/or `visibility`)
+
+Object downloads and previews return an `ETag` and use private revalidation
+(`Cache-Control: private, no-cache`). Clients can send that value in
+`If-None-Match` to receive `304 Not Modified` when the object has not changed.
 
 ### Starts with `/users`
 

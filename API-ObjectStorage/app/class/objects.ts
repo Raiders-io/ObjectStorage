@@ -31,6 +31,11 @@ export enum ObjectResponseTypeError {
   DeleteError = 'Failed to delete file',
   InvalidVisibilityState = 'Invalid visibility state, must be one of: private, public, shared',
   InvalidFilename = 'Invalid filename',
+  FilenameEmpty = 'Filename cannot be empty',
+  FileNameTooLong = 'Filename is too long, must be less than 255 characters',
+  NameAlreadyExists = 'A file with this name already exists',
+  NoUpdateFieldProvided = 'Please provide at least one field to update (name or visibility)',
+  RenameError = 'Failed to rename file',
 }
 
 // Routes messages Success
@@ -40,6 +45,7 @@ export enum ObjectResponseTypeSuccess {
   UploadSuccess = 'File uploaded successfully',
   UpdateSuccess = 'File updated successfully',
   UpdateVisibilitySuccess = 'File visibility updated successfully',
+  UpdateNameSuccess = 'File renamed successfully',
 }
 
 /**

@@ -13,7 +13,10 @@ import {
 } from '#class/objects'
 import { publish } from '@yosone/broker'
 import logger from '@adonisjs/core/services/logger'
-import { type ObjectFileVisibilityUpdatedEvent } from '#validators/event'
+import {
+  type ObjectFileRenamedEvent,
+  type ObjectFileVisibilityUpdatedEvent,
+} from '#validators/event'
 
 export async function indexAll(
   userId: string
@@ -76,11 +79,18 @@ export async function deleteAllObjectsForUser(
   }
   return res
 }
+function etagMatches(headerValue: string, etag: string): boolean {
+  const weakEtag = (value: string) => value.replace(/^W\//, '')
+  const candidates = headerValue.match(/(?:W\/)?"[^"]*"|\*/g) ?? []
+  return candidates.some((candidate) => candidate === '*' || weakEtag(candidate) === weakEtag(etag))
+}
+
 export const downloadLogic = async (
   userId: string,
   targetUserId: string,
   objectId: string,
   wantInline: boolean,
+  request: HttpContext['request'],
   response: HttpContext['response']
 ) => {
   if (!userId || userId === '') throw new Error('User ID not found in context')
@@ -99,6 +109,17 @@ export const downloadLogic = async (
   const object = await query.first()
   if (!object) {
     return response.notFound({ key: filename, error: ObjectResponseTypeError.NotFound })
+  }
+
+  const updatedAtMs = object.updatedAt ? object.updatedAt.toMillis() : 0
+  const etag = `W/"${object.id}-${object.sizeBytes}-${updatedAtMs}"`
+  response.header('ETag', etag)
+  response.header('Cache-Control', 'private, no-cache')
+  response.header('Vary', 'Authorization')
+
+  const ifNoneMatch = request.header('if-none-match')
+  if (ifNoneMatch && etagMatches(ifNoneMatch, etag)) {
+    return response.notModified()
   }
 
   try {
@@ -205,5 +226,83 @@ export async function changeVisibility(
       throw new Error(e.message)
     }
     throw new Error(ObjectResponseTypeError.IndexError)
+  }
+}
+
+export async function renameObject(
+  userId: string,
+  rawFilename: string,
+  rawNewName: string,
+  visibilityState?: StorageObjectVisibility
+): Promise<ObjectSuccess> {
+  const filename = sanitizeFilename(rawFilename)
+  if (filename === undefined) throw new Error(ObjectResponseTypeError.InvalidFilename)
+  const newName = sanitizeFilename(rawNewName)
+  if (newName === undefined) throw new Error(ObjectResponseTypeError.InvalidFilename)
+  if (visibilityState && !(visibilityState in StorageObjectVisibility)) {
+    throw new Error(ObjectResponseTypeError.InvalidVisibilityState)
+  }
+
+  const oldPrefix = calculatePrefix(userId, filename)
+  const newPrefix = calculatePrefix(userId, newName)
+
+  try {
+    if (newName !== filename) {
+      const existing = await Object.query()
+        .where('owner_id', userId)
+        .where('key', newPrefix)
+        .select('key')
+        .pojo<{ key: string }>()
+      if (existing.length > 0) throw new Error(ObjectResponseTypeError.NameAlreadyExists)
+
+      if (!(await getDisk().exists(oldPrefix))) {
+        throw new Error(ObjectResponseTypeError.NotFound)
+      }
+      if (await getDisk().exists(newPrefix)) {
+        throw new Error(ObjectResponseTypeError.NameAlreadyExists)
+      }
+
+      await getDisk().move(oldPrefix, newPrefix)
+    }
+
+    let renamed: boolean
+    try {
+      const result = await Object.query()
+        .where('owner_id', userId)
+        .where('key', oldPrefix)
+        .update({
+          key: newPrefix,
+          name: newName,
+          ...(visibilityState ? { visibility: visibilityState } : {}),
+          updatedAt: new Date(),
+        })
+      renamed = result.length > 0 && result[0] > 0
+    } catch {
+      renamed = false
+    }
+
+    if (!renamed) {
+      if (newName !== filename) await getDisk().move(newPrefix, oldPrefix)
+      throw new Error(ObjectResponseTypeError.NotFound)
+    }
+
+    const event: ObjectFileRenamedEvent = {
+      type: 'object.file.renamed',
+      payload: {
+        userId: userId,
+        oldFilename: filename,
+        newFilename: newName,
+      },
+    }
+    publish('object.events', event)
+    return {
+      key: newName,
+      message: ObjectResponseTypeSuccess.UpdateNameSuccess,
+    }
+  } catch (e) {
+    if (e instanceof Error && e.message in ObjectResponseTypeError) {
+      throw new Error(e.message)
+    }
+    throw new Error(ObjectResponseTypeError.RenameError)
   }
 }
