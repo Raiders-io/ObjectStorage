@@ -3,7 +3,7 @@ name: objectstorage
 services:
   object-api:
     container_name: object-api
-    image: ${IMAGE_NAME:?}:${IMAGE_TAG:-main}
+    image: ghcr.io/raiders-io/object-api:main
     environment:
       - API_PORT=3333
       - HOST=${HOST:?}
